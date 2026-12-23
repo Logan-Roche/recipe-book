@@ -1,0 +1,13 @@
+# Keep secrets, private data and local junk out of the image.
+.env
+.env.*
+private/
+.venv/
+.git/
+**/__pycache__
+**/*.py[cod]
+*.json
+*.pem
+*.p12
+.vscode/
+.idea/

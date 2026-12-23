@@ -1,0 +1,32 @@
+# --- Private data: recipe book, real test set, photos ---
+private/
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+# Google service account key files (usually downloaded as <project>-<id>.json)
+*service-account*.json
+*-sa-key*.json
+credentials*.json
+key*.json
+*.pem
+*.p12
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
