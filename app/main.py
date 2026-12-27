@@ -1,19 +1,22 @@
-import html
 import os
 import secrets
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.responses import HTMLResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from googleapiclient.errors import HttpError
 
-from app.docs import add_tab
-
-# Reads .env into environment variables when running locally.
-# On Cloud Run there is no .env file, so this does nothing and the real
+# Read .env into environment variables before anything else imports settings.
+# On Cloud Run there's no .env file, so this does nothing and the real
 # environment variables are used instead.
 load_dotenv()
+
+import anthropic  # noqa: E402
+from fastapi import Depends, FastAPI, Form, HTTPException, status  # noqa: E402
+from fastapi.responses import HTMLResponse  # noqa: E402
+from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
+
+from app import render  # noqa: E402
+from app.extract import ExtractionError, extract_recipe  # noqa: E402
+from app.fetch import FetchError, fetch_page  # noqa: E402
+from app.validate import validate  # noqa: E402
 
 APP_PASSWORD = os.environ.get("APP_PASSWORD")
 if not APP_PASSWORD:
@@ -42,39 +45,28 @@ def require_password(credentials: HTTPBasicCredentials = Depends(basic_auth)) ->
 app = FastAPI(dependencies=[Depends(require_password)])
 
 
-def page(body: str) -> HTMLResponse:
-    return HTMLResponse(f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Recipe Book</title>
-  <style>
-    body {{ font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }}
-    button {{ font-size: 1.1rem; padding: 0.8rem 1.2rem; width: 100%; }}
-  </style>
-</head>
-<body>
-  <h1>Recipe Book</h1>
-  {body}
-</body>
-</html>""")
-
-
 @app.get("/")
 def home() -> HTMLResponse:
-    return page("""
-  <form method="post" action="/test-tab">
-    <button type="submit">Add "Test" tab</button>
-  </form>""")
+    return render.page(render.form())
 
 
-@app.post("/test-tab")
-def test_tab() -> HTMLResponse:
+@app.post("/extract")
+def extract(url: str = Form(...)) -> HTMLResponse:
     try:
-        tab_id = add_tab("Test")
-    except HttpError as e:
-        # Show Google's status code only; the full error goes to the server log.
-        print(f"Docs API error: {e}")
-        return page(f'<p>Google Docs error ({e.status_code}). Check the server log.</p><p><a href="/">Back</a></p>')
-    return page(f'<p>Created tab "Test" (id {html.escape(tab_id)}).</p><p><a href="/">Back</a></p>')
+        page = fetch_page(url)
+    except FetchError as e:
+        return render.error(
+            f"Couldn't download that page: {e} If the site blocks downloads, "
+            "paste the text or upload a screenshot instead (coming in milestone 4).",
+            url,
+        )
+    try:
+        recipe = extract_recipe(page)
+    except ExtractionError as e:
+        return render.error(str(e), url)
+    except anthropic.APIConnectionError:
+        return render.error("Couldn't reach Claude. Try again in a minute.", url)
+    except anthropic.APIStatusError as e:
+        print(f"Claude API error: {e}")  # full detail stays in the server log
+        return render.error(f"Claude API error ({e.status_code}). Check the server log.", url)
+    return render.recipe_view(recipe, page.url, validate(recipe, page))
