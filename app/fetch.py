@@ -30,6 +30,7 @@ class Page:
     url: str  # where we ended up after redirects
     recipe_json_ld: list[dict]  # schema.org Recipe objects embedded in the page
     text: str  # visible page text
+    image_url: str | None = None  # the recipe's own photo, from its JSON-LD
 
 
 def _check_url(url: str) -> None:
@@ -117,7 +118,55 @@ def _parse(html: str) -> tuple[list[dict], str]:
     return recipes, text
 
 
+def _image_url(recipes: list[dict], base_url: str) -> str | None:
+    """schema.org `image` can be a string, a list, or an ImageObject dict."""
+    for r in recipes:
+        img = r.get("image")
+        if isinstance(img, list):
+            img = img[0] if img else None
+        if isinstance(img, dict):
+            img = img.get("url") or img.get("contentUrl")
+        if isinstance(img, str) and img.strip():
+            return urljoin(base_url, img.strip())
+    return None
+
+
 def fetch_page(url: str) -> Page:
     final_url, html = _download(url.strip())
     recipes, text = _parse(html)
-    return Page(url=final_url, recipe_json_ld=recipes, text=text)
+    return Page(url=final_url, recipe_json_ld=recipes, text=text, image_url=_image_url(recipes, final_url))
+
+
+GOOGLE_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif")
+GOOGLE_IMAGE_MAX_BYTES = 50 * 1024 * 1024
+
+
+def check_image(url: str) -> str | None:
+    """Can Google Docs insert this image? Returns None if it looks usable,
+    otherwise a short reason. Google fetches the image itself, so this only
+    reads the response headers."""
+    try:
+        with httpx.Client(
+            timeout=TOTAL_TIMEOUT_S,
+            follow_redirects=False,
+            headers={"User-Agent": USER_AGENT, "Accept": ",".join(GOOGLE_IMAGE_TYPES)},
+        ) as client:
+            for _ in range(MAX_REDIRECTS + 1):
+                _check_url(url)
+                with client.stream("GET", url) as resp:
+                    if resp.is_redirect:
+                        url = urljoin(url, resp.headers["location"])
+                        continue
+                    if resp.status_code != 200:
+                        return f"the photo link answered with error {resp.status_code}"
+                    ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+                    if ctype not in GOOGLE_IMAGE_TYPES:
+                        return f"the photo is {ctype or 'an unknown type'}, and Google Docs only takes PNG, JPEG, or GIF"
+                    if int(resp.headers.get("content-length") or 0) > GOOGLE_IMAGE_MAX_BYTES:
+                        return "the photo is larger than Google Docs allows (50 MB)"
+                    return None
+            return "the photo link redirects too many times"
+    except FetchError as e:
+        return f"the photo link isn't allowed ({e})"
+    except httpx.HTTPError:
+        return "the photo couldn't be downloaded"

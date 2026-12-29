@@ -4,6 +4,7 @@
 .env.*
 private/
 .venv/
+venv/
 .git/
 .gitignore
 **/__pycache__
@@ -13,3 +14,7 @@ private/
 *.p12
 .vscode/
 .idea/
+
+# Local Claude Code transcripts
+claude-session/
+*.jsonl

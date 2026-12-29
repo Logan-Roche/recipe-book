@@ -127,7 +127,8 @@ Link:
 
 - Stacked fractions may not be possible through the API. Plan on characters like ½.
 - Placing a photo beside text may not be possible. Plan on a borderless two-column table.
-- Inserting an image may need a URL that Google can reach.
+- Images: confirmed. Google fetches the image itself from a public URL. PNG, JPEG, or GIF only, under 50 MB and 25 megapixels.
+- Horizontal lines: confirmed there's no request to insert one. Use a paragraph with a bottom border instead.
 
 ## Decisions I still need to make
 
@@ -137,14 +138,15 @@ Ask me about these when they come up. Don't pick for me.
 - [x] tbsp or tablespoon? tbsp and tsp. This is formatting, so it doesn't make a recipe my version.
 - [x] Which fields are required? Title, at least one ingredient, at least one step, and a source link. The app won't save without them. Everything else is flagged when missing.
 - [x] What happens when a site blocks downloading (for example a Cloudflare browser check)? Show a clear error and point me to paste the text or upload a screenshot. Don't try to get around the block.
-- [ ] What should the doc show when something is missing?
+- [x] What should the doc show when something is missing? Leave it out of the doc (for example, no "Total time" in the details line). The preview still flags it.
+- [x] Photo in milestone 3? Yes, when possible: the page's own recipe image to the right of the ingredients in a borderless two-column table. If the image can't be used (WebP, not public, too big), write the tab without it and say so.
 - [ ] If total time is missing, calculate it from prep and cook time, or leave it blank? (Under the constitution, a calculated total is a suggestion, not a fact.)
-- [ ] How are the existing tabs organized, and where should new ones go?
+- [x] How are the existing tabs organized, and where should new ones go? Top-level tabs are categories (Breakfast, Lunch, Dinner), with recipes as sub-tabs. I pick the category on the preview page, nothing is guessed, and the new tab goes at the end of that category.
 - [ ] For photo-only recipes, what goes in the Link section? (The constitution says I must always be able to check a recipe against its source.)
-- [ ] Which macros (for example calories, protein, carbs, fat), and where do they go in the doc?
+- [x] Which macros, and where do they go in the doc? Calories, protein, carbs, and fat, on a line right under the details line, labeled "from the recipe" or "estimate".
 - [ ] How does the doc show "my version"?
 - [x] What counts as a change that makes it my version? Amounts or procedure only. Abbreviations and shorthand don't count.
-- [ ] Do suggestions I didn't accept appear in the doc, or only in the preview?
+- [x] Do flags and suggestions I didn't act on appear in the doc? Yes, in a short "Notes" section at the end of the tab, each with its source quote in quotation marks and a different color.
 - [ ] Does swapping an ingredient itself (chicken for tofu) make it my version, or only amounts and procedure?
 
 ## Milestones

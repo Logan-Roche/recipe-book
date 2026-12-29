@@ -77,7 +77,8 @@ def _val(value: str | None) -> str:
     return esc(value) if value else '<span class="missing">missing</span>'
 
 
-def recipe_view(recipe: Recipe, source_url: str, problems: list[Problem]) -> HTMLResponse:
+def recipe_view(recipe: Recipe, source_url: str, problems: list[Problem], image_url: str | None,
+                categories: list[str]) -> HTMLResponse:
     out = [form(source_url)]
 
     blocking = [p for p in problems if p.blocking]
@@ -127,4 +128,42 @@ def recipe_view(recipe: Recipe, source_url: str, problems: list[Problem]) -> HTM
                + (f"<br><span class='details'>{esc(m.note)}</span>" if m.note else "") + "</p>")
 
     out.append(f'<hr><h3>Link:</h3><ul><li><a href="{esc(source_url)}" rel="noreferrer">{esc(source_url)}</a></li></ul></div>')
+
+    if image_url:
+        out.append(f'<h3>Photo</h3><img src="{esc(image_url)}" alt="Recipe photo" referrerpolicy="no-referrer" '
+                   'loading="lazy" style="max-width:100%;border-radius:8px">'
+                   '<p class="details">Added to the doc if Google Docs can use it (PNG, JPEG, or GIF).</p>')
+    else:
+        out.append('<p class="details">No recipe photo found on the page; the tab will have no photo.</p>')
+
+    out.append(_save_form(recipe, source_url, image_url, categories, blocked=bool(blocking)))
     return page("".join(out))
+
+
+def _save_form(recipe: Recipe, source_url: str, image_url: str | None, categories: list[str], blocked: bool) -> str:
+    if blocked:
+        return '<p class="error">Fix the problems at the top before saving.</p>'
+    options = "".join(f'<option value="{esc(c)}">{esc(c)}</option>' for c in categories)
+    # No database: the recipe rides along in a hidden field and is checked again on save.
+    return f"""
+<h2>Save</h2>
+<form method="post" action="/save" onsubmit="this.querySelector('button').disabled=true;
+  this.querySelector('button').textContent='Saving…';">
+  <input type="hidden" name="recipe_json" value="{esc(recipe.model_dump_json())}">
+  <input type="hidden" name="source_url" value="{esc(source_url)}">
+  <input type="hidden" name="image_url" value="{esc(image_url or '')}">
+  <label>Category
+    <select name="category" required style="width:100%;font-size:1rem;padding:.6rem;margin-top:.3rem">
+      <option value="" selected disabled>Pick one</option>{options}
+    </select>
+  </label>
+  <button type="submit">Save to recipe book</button>
+  <p class="details">Adds a new tab at the end of that category. Flags and suggestions go in a Notes section.</p>
+</form>"""
+
+
+def saved(title: str, category: str, tab_url: str, notes: list[str]) -> HTMLResponse:
+    body = (f'<p>Saved <b>{esc(title)}</b> to <b>{esc(category)}</b>.</p>'
+            f'<p><a href="{esc(tab_url)}" rel="noreferrer">Open the tab in Google Docs</a></p>')
+    body += "".join(f'<div class="card flag">{esc(n)}</div>' for n in notes)
+    return page(body + form())

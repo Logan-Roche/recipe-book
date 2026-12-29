@@ -23,18 +23,23 @@ def _source_text(page: Page) -> str:
     return _norm(page.text + " " + json.dumps(page.recipe_json_ld, ensure_ascii=False))
 
 
-def validate(recipe: Recipe, page: Page) -> list[Problem]:
+def required(recipe: Recipe, source_url: str) -> list[Problem]:
+    """The parts a recipe must have before it can be saved (decided in CLAUDE.md).
+    Run again on save, because the recipe comes back from the browser."""
     problems: list[Problem] = []
-
-    # Required parts (decided in CLAUDE.md).
     if not (recipe.title or "").strip():
         problems.append(Problem(True, "Missing a title."))
     if not any(item.strip() for g in recipe.ingredient_groups for item in g.items):
         problems.append(Problem(True, "No ingredients were found."))
     if not any(s.text.strip() for s in recipe.steps):
         problems.append(Problem(True, "No instructions were found."))
-    if not page.url:
+    if not source_url:
         problems.append(Problem(True, "Missing a source link."))
+    return problems
+
+
+def validate(recipe: Recipe, page: Page) -> list[Problem]:
+    problems = required(recipe, page.url)
 
     # Every quote must really be in the page. A quote that isn't is itself
     # made up, which the constitution treats as worse than a gap.

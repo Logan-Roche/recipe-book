@@ -13,10 +13,15 @@ from fastapi import Depends, FastAPI, Form, HTTPException, status  # noqa: E402
 from fastapi.responses import HTMLResponse  # noqa: E402
 from fastapi.security import HTTPBasic, HTTPBasicCredentials  # noqa: E402
 
+from googleapiclient.errors import HttpError  # noqa: E402
+from pydantic import ValidationError  # noqa: E402
+
 from app import render  # noqa: E402
 from app.extract import ExtractionError, extract_recipe  # noqa: E402
 from app.fetch import FetchError, fetch_page  # noqa: E402
-from app.validate import validate  # noqa: E402
+from app.recipe import Recipe  # noqa: E402
+from app.validate import required, validate  # noqa: E402
+from app.write_doc import CATEGORIES, WriteError, write_recipe  # noqa: E402
 
 APP_PASSWORD = os.environ.get("APP_PASSWORD")
 if not APP_PASSWORD:
@@ -69,4 +74,29 @@ def extract(url: str = Form(...)) -> HTMLResponse:
     except anthropic.APIStatusError as e:
         print(f"Claude API error: {e}")  # full detail stays in the server log
         return render.error(f"Claude API error ({e.status_code}). Check the server log.", url)
-    return render.recipe_view(recipe, page.url, validate(recipe, page))
+    return render.recipe_view(recipe, page.url, validate(recipe, page), page.image_url, CATEGORIES)
+
+
+@app.post("/save")
+def save(
+    recipe_json: str = Form(...),
+    source_url: str = Form(...),
+    category: str = Form(""),
+    image_url: str = Form(""),
+) -> HTMLResponse:
+    try:
+        recipe = Recipe.model_validate_json(recipe_json)
+    except ValidationError:
+        return render.error("The recipe data was damaged. Get the recipe again.", source_url)
+    blocking = required(recipe, source_url)
+    if blocking:
+        return render.error("Can't save: " + " ".join(p.message for p in blocking), source_url)
+    try:
+        result = write_recipe(recipe, source_url, category, image_url or None)
+    except WriteError as e:
+        return render.error(str(e), source_url)
+    except HttpError as e:
+        print(f"Docs API error while saving: {e}")  # full detail stays in the server log
+        return render.error(f"Google Docs error ({e.status_code}). Nothing was saved. Check the server log.", source_url)
+    tab_url = f"https://docs.google.com/document/d/{os.environ['DOC_ID']}/edit?tab={result.tab_id}"
+    return render.saved(recipe.title, category, tab_url, result.notes)
