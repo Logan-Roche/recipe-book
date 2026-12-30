@@ -89,6 +89,8 @@ class _Builder:
             for s, e, style, value in p.spans:
                 if style == "link":
                     reqs.append(_text_style(pos + s, pos + e, {"link": {"url": value}}, "link"))
+                elif style == "italic":
+                    reqs.append(_text_style(pos + s, pos + e, {"italic": True}, "italic"))
                 elif style == "quote":
                     reqs.append(_text_style(pos + s, pos + e, {"foregroundColor": {"color": {"rgbColor": QUOTE_COLOR}}},
                                             "foregroundColor"))
@@ -139,8 +141,14 @@ def _ingredients(b: _Builder, recipe: Recipe) -> None:
             b.add(("\t" if g.name else "") + tidy.ingredient(item), "list", BULLETS)
 
 
-def _head(b: _Builder, recipe: Recipe) -> None:
+MY_VERSION_LINE = "My version · changed from the original (see Link)"
+
+
+def _head(b: _Builder, recipe: Recipe, my_version: bool) -> None:
     b.add(recipe.title or "", "title")
+    if my_version:
+        p = b.add(MY_VERSION_LINE)
+        p.spans.append((0, len(MY_VERSION_LINE), "italic", None))
     details = []
     for label, value in (("Prep time", recipe.prep_time), ("Cook time", recipe.cook_time),
                          ("Total time", recipe.total_time)):
@@ -154,22 +162,32 @@ def _head(b: _Builder, recipe: Recipe) -> None:
     parts = [f"{label}: {v}" for label, v in (("Calories", m.calories), ("Protein", m.protein),
                                                ("Carbs", m.carbs), ("Fat", m.fat)) if v]
     if parts:
-        label = "from the recipe" if m.source == "recipe" else "estimate"
+        if my_version:  # decision: keep the original's numbers, labeled as such
+            label = ("from the original recipe, before my changes" if m.source == "recipe"
+                     else "estimate for the original recipe, before my changes")
+        else:
+            label = "from the recipe" if m.source == "recipe" else "estimate"
         basis = f", {m.basis}" if m.basis else ""
         b.add(f"Macros ({label}{basis}): " + " | ".join(parts))
     b.add("", "rule")
 
 
-def _tail(b: _Builder, recipe: Recipe, source_url: str) -> None:
+def _named(name: str, text: str) -> str:
+    return f"{name.strip()}: {tidy.text(text)}" if name.strip() else tidy.text(text)
+
+
+def _tail(b: _Builder, recipe: Recipe, source: str) -> None:
     b.add("Instructions")
     for s in recipe.steps:
-        b.add(f"{s.name.strip()}: {tidy.text(s.text)}", "list", NUMBERS)
+        b.add(_named(s.name, s.text), "list", NUMBERS)
         for o in s.options:
-            b.add(f"\t{o.name.strip()}: {tidy.text(o.text)}", "list", NUMBERS)
+            b.add("\t" + _named(o.name, o.text), "list", NUMBERS)
     b.add("", "rule")
     b.add("Link:")
-    link = b.add(source_url, "list", BULLETS)
-    link.spans.append((0, len(source_url), "link", source_url))
+    source = source.strip()
+    link = b.add(source, "list", BULLETS)
+    if source.lower().startswith(("http://", "https://")):  # e.g. "Grandma's card" is plain text
+        link.spans.append((0, len(source), "link", source))
 
     notes = []
     for f in recipe.flags:
@@ -202,7 +220,8 @@ def _find_table(doc_tab: dict) -> dict:
     raise WriteError("Couldn't find the ingredients table after creating it.")
 
 
-def write_recipe(recipe: Recipe, source_url: str, category: str, image_url: str | None) -> Result:
+def write_recipe(recipe: Recipe, source: str, category: str, image_url: str | None,
+                 my_version: bool = False) -> Result:
     if category not in CATEGORIES:
         raise WriteError("Pick a category.")
     if not recipe.title:
@@ -221,9 +240,9 @@ def write_recipe(recipe: Recipe, source_url: str, category: str, image_url: str 
         raise WriteError(f'A tab named "{recipe.title}" already exists. Google Docs needs unique tab names.')
 
     result = Result(tab_id="")
-    photo_problem = check_image(image_url) if image_url else "the page didn't include a recipe photo"
-    use_photo = photo_problem is None
-    if not use_photo:
+    photo_problem = check_image(image_url) if image_url else None
+    use_photo = bool(image_url) and photo_problem is None
+    if photo_problem:
         result.notes.append(f"Saved without a photo: {photo_problem}.")
 
     reply = docs.batchUpdate(documentId=doc_id, body={"requests": [{"addDocumentTab": {"tabProperties": {
@@ -234,11 +253,11 @@ def write_recipe(recipe: Recipe, source_url: str, category: str, image_url: str 
     try:
         # Step 2: everything except (with a photo) the ingredients.
         b = _Builder()
-        _head(b, recipe)
+        _head(b, recipe, my_version)
         if not use_photo:
             _ingredients(b, recipe)
         table_at = len(b.text())  # start of the "Instructions" paragraph; the table goes right before it
-        _tail(b, recipe, source_url)
+        _tail(b, recipe, source)
         # The new tab already ends with one empty paragraph, so drop our last
         # newline and let the tab's own newline end the last paragraph.
         reqs = [{"insertText": {"location": {"index": 1}, "text": b.text()[:-1]}}] + b.requests(1)
