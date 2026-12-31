@@ -46,8 +46,11 @@ flowchart LR
 5. **Save.** The app compares your edits with the original, ignoring formatting-only changes, decides whether the recipe is now "my version", and writes a formatted tab with the Google Docs API. Flags and suggestions you didn't act on go in a short Notes section at the end of the tab.
 
 <p align="center">
-  <img src="docs/review.png" alt="The review page: a missing total time and an unused ingredient are flagged with source quotes, and a suggested total time is shown separately" width="420">
+  <img src="docs/review.png" alt="The review page: a missing total time and an unused ingredient are flagged with source quotes, and a suggested total time is shown separately" width="360">
+  &nbsp;
+  <img src="docs/doc-tab.png" alt="The saved Google Docs tab: title, a 'My version' line, details, labeled macros, ingredients, numbered steps, the source link, and Notes with quotes in amber" width="460">
 </p>
+<p align="center"><sub>Left: the review page. Right: the tab it creates, marked as "my version" because a suggested total time was accepted.</sub></p>
 
 Nothing is written to the doc until you approve it. There's no database: the doc is the only storage, and the recipe rides along in the form between steps and is validated again on save.
 
