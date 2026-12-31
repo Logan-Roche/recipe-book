@@ -152,7 +152,7 @@ Ask me about these when they come up. Don't pick for me.
 
 ## Milestones
 
-Finish and test each one before starting the next. Target: done by January 2, 2027.
+Finish and test each one before starting the next. Target: done by January 2, 2027. Order changed: 6 and 7 come before 5 (evals).
 
 1. **Skeleton:** open the deployed site on my phone, log in, tap a button, and a tab called "Test" appears in the copy of my doc. No Claude yet.
 2. **Links:** paste a recipe URL and get back a clean structured recipe.

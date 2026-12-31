@@ -22,6 +22,7 @@ from app import edit, render  # noqa: E402
 from app.extract import ExtractionError, extract_from_page, extract_from_photo, extract_from_text  # noqa: E402
 from app.fetch import FetchError, fetch_page  # noqa: E402
 from app.recipe import Recipe  # noqa: E402
+from app.search import SearchError, find_recipes  # noqa: E402
 from app.validate import page_text, required, validate  # noqa: E402
 from app.write_doc import CATEGORIES, WriteError, write_recipe  # noqa: E402
 
@@ -138,6 +139,18 @@ def extract_photo(photo: UploadFile = File(...), source: str = Form(...)) -> HTM
     except UserError as e:
         return render.home(source=source, open_alt=True, error=str(e))
     return _review(recipe, source.strip(), None)
+
+
+@app.post("/search")
+async def search(request: str = Form(...)) -> HTMLResponse:
+    # async def because the Agent SDK is async: `await` lets the server keep
+    # serving other requests while the agent works.
+    request = request.strip()[:1000]
+    try:
+        result = await find_recipes(request)
+    except SearchError as e:
+        return render.home(search=request, error=str(e))
+    return render.search_results(request, result)
 
 
 @app.post("/save")

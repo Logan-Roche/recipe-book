@@ -121,7 +121,7 @@ def _source_input(value: str) -> str:
 
 
 def home(url: str = "", text: str = "", source: str = "", error: str | None = None,
-         open_alt: bool = False) -> HTMLResponse:
+         open_alt: bool = False, search: str = "") -> HTMLResponse:
     """The three ways in: a link, pasted text, or a photo. open_alt opens the
     other two, for when a site blocked downloading."""
     is_open = " open" if (open_alt or text) else ""
@@ -149,6 +149,15 @@ def home(url: str = "", text: str = "", source: str = "", error: str | None = No
     {_source_input(source)}
     <button type="submit">Get recipe</button>
     <p class="details">The photo is only sent to Claude to read the recipe. It isn't kept or added to the doc.</p>
+  </form>
+</details>
+<details{" open" if search else ""}>
+  <summary>Find a recipe idea</summary>
+  <form method="post" action="/search" {BUSY.format(label="Searching… (usually 1 to 3 minutes)")}>
+    <textarea name="request" rows="3" required maxlength="1000"
+      placeholder="e.g. a weeknight chicken dish I don't already have">{esc(search)}</textarea>
+    <button type="submit">Find three recipes</button>
+    <p class="details">An agent searches the web and returns three options with macros. Nothing is saved until you pick one and approve it.</p>
   </form>
 </details>"""
     return page(body, PHOTO_JS)
@@ -313,3 +322,34 @@ def saved(title: str, category: str, tab_url: str, my_version: bool, notes: list
             f'<p><a href="{esc(tab_url)}" rel="noreferrer">Open the tab in Google Docs</a></p>')
     body += "".join(f'<div class="card flag">{esc(n)}</div>' for n in notes)
     return page(body + '<p><a href="/">Add another recipe</a></p>')
+
+
+def search_results(request: str, result) -> HTMLResponse:
+    """Three candidates from the search agent (app.search.SearchResult). Each
+    "Use this recipe" button sends its link through the normal link flow."""
+    busy = BUSY.format(label="Reading the recipe… (about 30 seconds)")
+    out = [f'<p class="details">Results for: {esc(request)}</p>']
+    out += [f'<div class="card flag">{esc(n)}</div>' for n in result.notes]
+    for f in result.found:
+        c, m = f.candidate, f.candidate.macros
+        label = "From the recipe" if m.source == "recipe" else "Estimate"
+        if f.can_download:
+            action = (f'<form method="post" action="/extract" {busy}>'
+                      f'<input type="hidden" name="url" value="{esc(c.url)}">'
+                      '<button type="submit">Use this recipe</button></form>')
+        else:
+            action = ('<p class="details">This site blocks the app\'s downloader. Open the link, copy the recipe, '
+                      'and use "Paste the recipe text" with the link as the source.</p>')
+        out.append(f"""<div class="card">
+  <h3 style="margin-top:0">{esc(c.title)}</h3>
+  <p><a href="{esc(c.url)}" rel="noreferrer" target="_blank">{esc(c.url)}</a></p>
+  <p>{esc(c.reason)}</p>
+  <p><span class="label">Macros · {label}</span><br>
+  Calories: {_val(m.calories)} | Protein: {_val(m.protein)} | Carbs: {_val(m.carbs)} | Fat: {_val(m.fat)}
+  {f"<br><span class='details'>{esc(m.basis)}</span>" if m.basis else ""}</p>
+  {action}
+</div>""")
+    if result.cost_usd is not None:
+        out.append(f'<p class="details">This search cost about ${result.cost_usd:.2f}.</p>')
+    out.append('<p><a href="/">Start over</a></p>')
+    return page("".join(out))
