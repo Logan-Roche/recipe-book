@@ -13,6 +13,7 @@ If anything fails after the tab exists, the tab is deleted so no half-written
 recipe is left behind.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from googleapiclient.errors import HttpError
@@ -49,6 +50,18 @@ class _Para:
     kind: str  # title, details, rule, plain, list
     preset: str | None = None  # bullet preset for list paragraphs
     spans: list[tuple[int, int, str, object]] = field(default_factory=list)  # (start, end, style, value) within text
+
+    def __post_init__(self) -> None:
+        self.text = _flat(self.text)
+
+
+# Any line break inside a paragraph's text would start a new paragraph in the
+# doc (and a new numbered step), so turn them into spaces.
+_BREAKS = re.compile(r"\s*[\r\n\v\f\u2028\u2029]+\s*")
+
+
+def _flat(s: str) -> str:
+    return _BREAKS.sub(" ", s)
 
 
 class _Builder:
@@ -126,7 +139,7 @@ def _quote(p: _Para, quote: str | None) -> None:
     if quote:
         p.text += " "
         start = len(p.text)
-        p.text += f"“{quote}”"
+        p.text += f"“{_flat(quote).strip()}”"
         p.spans.append((start, len(p.text), "quote", None))
 
 
