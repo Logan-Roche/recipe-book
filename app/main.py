@@ -19,6 +19,7 @@ from googleapiclient.errors import HttpError  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 
 from app import edit, render  # noqa: E402
+from app.books import books, doc_id_for  # noqa: E402
 from app.extract import ExtractionError, extract_from_page, extract_from_photo, extract_from_text  # noqa: E402
 from app.fetch import FetchError, fetch_page  # noqa: E402
 from app.recipe import Recipe  # noqa: E402
@@ -30,6 +31,8 @@ APP_PASSWORD = os.environ.get("APP_PASSWORD")
 if not APP_PASSWORD:
     # Fail closed: never run the site without a password.
     raise RuntimeError("APP_PASSWORD is not set")
+if not books():
+    raise RuntimeError("No recipe books configured: set BOOKS (or DOC_ID)")
 
 MAX_TEXT_CHARS = 100_000
 # The API takes images up to 10 MB after base64 (which adds a third). The page
@@ -142,14 +145,17 @@ def extract_photo(photo: UploadFile = File(...), source: str = Form(...)) -> HTM
 
 
 @app.post("/search")
-async def search(request: str = Form(...)) -> HTMLResponse:
+async def search(request: str = Form(...), book: str = Form("")) -> HTMLResponse:
     # async def because the Agent SDK is async: `await` lets the server keep
     # serving other requests while the agent works.
     request = request.strip()[:1000]
+    doc_id = doc_id_for(book)
+    if doc_id is None:
+        return render.home(search=request, error="Pick which book to search for.")
     try:
-        result = await find_recipes(request)
+        result = await find_recipes(request, doc_id)
     except SearchError as e:
-        return render.home(search=request, error=str(e))
+        return render.home(search=request, error=str(e), book=book)
     return render.search_results(request, result)
 
 
@@ -160,6 +166,7 @@ def save(
     image_url: str = Form(""),
     warnings_json: str = Form("[]"),
     category: str = Form(""),
+    book: str = Form(""),
     title: str = Form(""),
     prep_time: str = Form(""),
     cook_time: str = Form(""),
@@ -185,13 +192,16 @@ def save(
         if i.isdigit() and choice in ("accept", "reject"):
             decisions[int(i)] = choice
     state = render.Review(original=original, current=current, source=source, image_url=image_url or None,
-                          warnings=warnings, keep_flags=set(keep_flag), decisions=decisions, category=category)
+                          warnings=warnings, keep_flags=set(keep_flag), decisions=decisions, category=category, book=book)
 
     def again(message: str) -> HTMLResponse:
         # Show the review page again with my edits, so nothing I typed is lost.
         state.error = message
         return render.review(state, CATEGORIES)
 
+    doc_id = doc_id_for(book)
+    if doc_id is None:
+        return again("Pick which book to save to.")
     blocking = required(current, source)
     if blocking:
         return again("Can't save yet: " + " ".join(p.message for p in blocking))
@@ -204,11 +214,11 @@ def save(
         "suggestions": [s for i, s in enumerate(original.suggestions) if i not in decisions],
     })
     try:
-        result = write_recipe(to_write, source, category, image_url or None, my_version)
+        result = write_recipe(to_write, source, category, image_url or None, my_version, doc_id)
     except WriteError as e:
         return again(str(e))
     except HttpError as e:
         print(f"Docs API error while saving: {e}")  # full detail stays in the server log
         return again(f"Google Docs error ({e.status_code}). Nothing was saved. Check the server log.")
-    tab_url = f"https://docs.google.com/document/d/{os.environ['DOC_ID']}/edit?tab={result.tab_id}"
-    return render.saved(current.title, category, tab_url, my_version, result.notes)
+    tab_url = f"https://docs.google.com/document/d/{doc_id}/edit?tab={result.tab_id}"
+    return render.saved(current.title, book, category, tab_url, my_version, result.notes)

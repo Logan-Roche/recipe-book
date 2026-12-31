@@ -13,7 +13,6 @@ If anything fails after the tab exists, the tab is deleted so no half-written
 recipe is left behind.
 """
 
-import os
 from dataclasses import dataclass, field
 
 from googleapiclient.errors import HttpError
@@ -221,13 +220,12 @@ def _find_table(doc_tab: dict) -> dict:
 
 
 def write_recipe(recipe: Recipe, source: str, category: str, image_url: str | None,
-                 my_version: bool = False) -> Result:
+                 my_version: bool, doc_id: str) -> Result:
     if category not in CATEGORIES:
         raise WriteError("Pick a category.")
     if not recipe.title:
         raise WriteError("A recipe needs a title before it can be saved.")
     docs = _service().documents()
-    doc_id = os.environ["DOC_ID"]
 
     # includeTabsContent must be true for `tabs` to be filled in; the field mask
     # keeps the response to just the tab names.

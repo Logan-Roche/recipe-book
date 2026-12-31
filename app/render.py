@@ -8,6 +8,7 @@ from html import escape as esc
 from fastapi.responses import HTMLResponse
 
 from app import edit
+from app.books import books
 from app.recipe import Recipe
 from app.validate import required
 
@@ -120,8 +121,18 @@ def _source_input(value: str) -> str:
             f'placeholder="A link, or e.g. Grandma\'s card"></label>')
 
 
+def _book_picker(chosen: str, label: str) -> str:
+    """'Which book?' select. With one book there's nothing to pick."""
+    names = list(books())
+    if len(names) == 1:
+        return f'<input type="hidden" name="book" value="{esc(names[0])}">'
+    opts = "".join(f'<option value="{esc(n)}"{" selected" if n == chosen else ""}>{esc(n)}</option>' for n in names)
+    return (f'<label class="field">{label}<select name="book" required>'
+            f'<option value=""{"" if chosen in names else " selected"} disabled>Pick one</option>{opts}</select></label>')
+
+
 def home(url: str = "", text: str = "", source: str = "", error: str | None = None,
-         open_alt: bool = False, search: str = "") -> HTMLResponse:
+         open_alt: bool = False, search: str = "", book: str = "") -> HTMLResponse:
     """The three ways in: a link, pasted text, or a photo. open_alt opens the
     other two, for when a site blocked downloading."""
     is_open = " open" if (open_alt or text) else ""
@@ -156,6 +167,7 @@ def home(url: str = "", text: str = "", source: str = "", error: str | None = No
   <form method="post" action="/search" {BUSY.format(label="Searching… (usually 1 to 3 minutes)")}>
     <textarea name="request" rows="3" required maxlength="1000"
       placeholder="e.g. a weeknight chicken dish I don't already have">{esc(search)}</textarea>
+    {_book_picker(book, "For which book? (skips recipes already in it)")}
     <button type="submit">Find three recipes</button>
     <p class="details">An agent searches the web and returns three options with macros. Nothing is saved until you pick one and approve it.</p>
   </form>
@@ -194,6 +206,7 @@ class Review:
     keep_flags: set[int] | None = None  # None: all kept
     decisions: dict[int, str] = field(default_factory=dict)  # suggestion index -> accept / reject
     category: str = ""
+    book: str = ""
     error: str | None = None
 
 
@@ -305,19 +318,20 @@ the doc gets a line under the title saying so. Spelling out or shortening units 
                       for cat in categories)
     out.append(f"""
 <h2>Save</h2>
+{_book_picker(r.book, "Which book?")}
 <label class="field">Category
   <select name="category" required>
     <option value=""{"" if r.category in categories else " selected"} disabled>Pick one</option>{options}
   </select>
 </label>
 <button type="submit">Save to recipe book</button>
-<p class="details">Adds a new tab at the end of that category. Flags you kept and undecided suggestions go in a Notes section.</p>
+<p class="details">Adds a new tab at the end of that category in that book. Flags you kept and undecided suggestions go in a Notes section.</p>
 </form>""")
     return page("".join(out), REVIEW_JS)
 
 
-def saved(title: str, category: str, tab_url: str, my_version: bool, notes: list[str]) -> HTMLResponse:
-    body = (f'<p>Saved <b>{esc(title)}</b> to <b>{esc(category)}</b>'
+def saved(title: str, book: str, category: str, tab_url: str, my_version: bool, notes: list[str]) -> HTMLResponse:
+    body = (f'<p>Saved <b>{esc(title)}</b> to <b>{esc(category)}</b> in <b>{esc(book)}</b>'
             + (" as your version." if my_version else ".") + "</p>"
             f'<p><a href="{esc(tab_url)}" rel="noreferrer">Open the tab in Google Docs</a></p>')
     body += "".join(f'<div class="card flag">{esc(n)}</div>' for n in notes)
