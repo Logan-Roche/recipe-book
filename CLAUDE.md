@@ -42,7 +42,7 @@ Nothing is written to the doc until I approve it.
 - Google Docs API. `addDocumentTab` in `documents.batchUpdate` creates a tab.
 - A Google service account, with the doc shared to its email as an editor
 - Docker on Google Cloud Run, with about 1 GiB of memory (the Agent SDK's suggested starting point per agent)
-- No database. The Google Doc is the only storage.
+- No database. The Google Docs are the only storage.
 
 ## Recipe search agent
 
@@ -75,7 +75,7 @@ I describe what I want ("a weeknight chicken dish I don't already have"). The ag
 - When fetching links, allow only http and https, block private and internal addresses, and limit size and time.
 - Put the whole site behind a password.
 - Keep secrets in environment variables on the server. Never commit them or send them to the browser.
-- Use a **copy** of the recipe book for all development. Never touch the real doc until I say so.
+- Use a **copy** of the recipe book (the DEV COPY) for all development and testing. The live site writes to the real books (switched on December 30, 2026). Never write to a real book from local code without asking.
 
 ## Current recipe format
 
@@ -149,6 +149,7 @@ Ask me about these when they come up. Don't pick for me.
 - [x] What counts as a change that makes it my version? Any edit to an ingredient, step, time, or servings, including swaps. Abbreviations and shorthand don't count.
 - [x] Do flags and suggestions I didn't act on appear in the doc? Yes, in a short "Notes" section at the end of the tab, each with its source quote in quotation marks and a different color.
 - [x] Does swapping an ingredient itself (chicken for tofu) make it my version? Yes.
+- [x] Can more than one cookbook use the app? Yes: mine and one other person's. One shared password, and a "Which book?" picker on the save and search forms. Both books use the same format. Book names and doc IDs live only in the server's `BOOKS` setting, never in the repo.
 
 ## Milestones
 
