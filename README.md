@@ -6,7 +6,11 @@ Give it a recipe as a **link**, a **photo** (a screenshot, a cookbook page, or a
 
 Built to learn two things in a real app: the **Claude API with structured outputs** (`anthropic` Python SDK) and the **Claude Agent SDK** (`claude-agent-sdk`).
 
-> Demo video: *coming soon*
+<p align="center">
+  <img src="docs/demo.gif" alt="Searching for a recipe, reviewing its flags and suggestions, accepting one, and saving it to the cookbook" width="420">
+</p>
+
+<p align="center"><sub>Search, review, and save, using a made-up recipe. Demo video coming soon.</sub></p>
 
 ## Why it exists
 
@@ -40,6 +44,10 @@ flowchart LR
 3. **Validation.** Code checks the required fields (title, an ingredient, a step, a source). It also checks that every flag and suggestion quote really appears in the source, and that "from the recipe" macros match numbers on the page.
 4. **Review.** A phone-friendly form in cookbook order. Flags and suggestions sit at the top, each with its source quote in quotation marks and a different color. You can edit anything, keep or dismiss each flag, and accept or reject each suggestion.
 5. **Save.** The app compares your edits with the original, ignoring formatting-only changes, decides whether the recipe is now "my version", and writes a formatted tab with the Google Docs API. Flags and suggestions you didn't act on go in a short Notes section at the end of the tab.
+
+<p align="center">
+  <img src="docs/review.png" alt="The review page: a missing total time and an unused ingredient are flagged with source quotes, and a suggested total time is shown separately" width="420">
+</p>
 
 Nothing is written to the doc until you approve it. There's no database: the doc is the only storage, and the recipe rides along in the form between steps and is validated again on save.
 
